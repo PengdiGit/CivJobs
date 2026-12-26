@@ -216,22 +216,39 @@ function ensureChrome() {
     const backdrop = document.createElement("div");
     backdrop.id = "nav-backdrop";
     backdrop.className = "nav-backdrop";
+    backdrop.hidden = true;
     document.body.appendChild(backdrop);
   }
   if (!document.getElementById("nav-drawer")) {
     const drawer = document.createElement("aside");
     drawer.id = "nav-drawer";
     drawer.className = "nav-drawer";
-    drawer.hidden = false;
+    drawer.setAttribute("aria-hidden", "true");
+    drawer.innerHTML =
+      '<div class="nav-drawer-head">' +
+        '<span class="nav-drawer-title">Menu</span>' +
+        '<button type="button" class="nav-drawer-close" id="nav-drawer-close" aria-label="Close menu">&times;</button>' +
+      '</div>' +
+      '<div class="nav-drawer-body" id="nav-drawer-body"></div>';
     document.body.appendChild(drawer);
   }
 }
 function setNavMenuOpen(open) {
   document.body.classList.toggle("nav-menu-open", open);
-  document.getElementById("nav-drawer")?.classList.toggle("open", open);
-  document.getElementById("nav-backdrop")?.classList.toggle("open", open);
+  const drawer = document.getElementById("nav-drawer");
+  const backdrop = document.getElementById("nav-backdrop");
+  drawer?.classList.toggle("open", open);
+  drawer?.setAttribute("aria-hidden", open ? "false" : "true");
+  if (backdrop) {
+    backdrop.hidden = !open;
+    backdrop.classList.toggle("open", open);
+  }
   const btn = document.getElementById("nav-menu-btn");
-  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (btn) {
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    btn.classList.toggle("open", open);
+  }
 }
 async function renderNav() {
   const nav = document.getElementById("nav");
@@ -261,19 +278,21 @@ async function renderNav() {
     drawer += `<button type="button" class="nav-drawer-link" id="theme-toggle">Switch theme</button>`;
   }
   nav.innerHTML =
-    `<a class="brand" href="${pageHref("home")}">CivJobs</a>` +
+    `<a class="brand" href="${pageHref("home")}"><span class="brand-mark" aria-hidden="true"></span><span>CivJobs</span></a>` +
     `<span class="nav-left">` +
       link(pageHref("home"), "Jobs", "home") +
       link(pageHref("post"), "Post", "post") +
       link(pageHref("saved"), "Saved", "saved") +
     `</span>` +
     `<span class="nav-right">` +
-      (access.session ? `<a class="small" href="${pageHref("wallet")}">Wallet</a>` : `<a class="small" href="${pageHref("login")}">Log in</a>`) +
+      (access.session ? `<a class="navbtn" href="${pageHref("wallet")}">Wallet</a>` : `<a class="navbtn" href="${pageHref("login")}">Log in</a>`) +
+      `<a class="nav-discord-btn" href="https://discord.com/invite/cNHvQb567c" target="_blank" rel="noopener noreferrer" aria-label="Join Discord"><svg class="nav-discord-icon" viewBox="0 0 127.14 96.36" aria-hidden="true"><path fill="currentColor" d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.62,77.62,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/></svg><span class="nav-discord-label">Discord</span></a>` +
       `<button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-drawer"><span class="nav-burger" aria-hidden="true"><span></span><span></span><span></span></span></button>` +
     `</span>`;
-  document.getElementById("nav-drawer").innerHTML = drawer;
+  document.getElementById("nav-drawer-body").innerHTML = drawer;
   document.getElementById("nav-menu-btn").onclick = () => setNavMenuOpen(!document.body.classList.contains("nav-menu-open"));
   document.getElementById("nav-backdrop").onclick = () => setNavMenuOpen(false);
+  document.getElementById("nav-drawer-close").onclick = () => setNavMenuOpen(false);
   const themeBtn = document.getElementById("theme-toggle");
   if (themeBtn) themeBtn.onclick = () => { applyTheme(getTheme() === "light" ? "dark" : "light"); setNavMenuOpen(false); };
   const logout = document.getElementById("logout");

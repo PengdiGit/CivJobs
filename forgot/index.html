@@ -5,9 +5,9 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forgot password - CivJobs</title>
-<link rel="stylesheet" href="../style.css?v=1">
+<link rel="stylesheet" href="../style.css?v=3">
 </head>
-<body data-page="forgot">
+<body class="auth-page" data-page="forgot">
 <nav id="nav"></nav>
 <main>
   <div class="auth-wrap">
@@ -22,7 +22,7 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=2"></script>
+<script src="../app.js?v=3"></script>
 <script>
 guardCivJobs({ publicPage: true });
 document.getElementById("form").onsubmit = async e => {

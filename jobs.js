@@ -58,17 +58,21 @@
     const params = new URLSearchParams(location.search);
     let tab = params.get("tab") || "jobs";
     app.innerHTML = `
-      <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <div><span class="page-eyebrow">CivJobs</span><h1>Find work and hire help</h1></div>
-        <a class="primary" href="${pageHref("post")}">Post a listing</a>
+      <header class="page-hero">
+        <span class="page-eyebrow">CivJobs</span>
+        <h1>Find work and hire help</h1>
+        <p class="sub">Long-term jobs, commissions, and worker services. Pay with the shared wallet or with diamonds in game.</p>
+        <div class="row"><a class="primary" href="${pageHref("post")}">Post a listing</a></div>
+      </header>
+      <div class="stickybar">
+        <div class="tabs" id="tabs">
+          <button type="button" data-tab="jobs">Long-term jobs</button>
+          <button type="button" data-tab="commissions">Commissions</button>
+          <button type="button" data-tab="services">Services</button>
+          <button type="button" data-tab="profiles">Profiles</button>
+        </div>
+        ${filtersHtml("board")}
       </div>
-      <div class="tabs" id="tabs">
-        <button type="button" data-tab="jobs">Long-term jobs</button>
-        <button type="button" data-tab="commissions">Commissions</button>
-        <button type="button" data-tab="services">Services</button>
-        <button type="button" data-tab="profiles">Profiles</button>
-      </div>
-      ${filtersHtml("board")}
       <div class="job-list" id="list"><p class="meta">Loading…</p></div>`;
     const paintTabs = () => document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
     async function reload() {
@@ -215,7 +219,7 @@
   }
 
   async function bootPost() {
-    app.innerHTML = `<h1>Post a listing</h1>
+    app.innerHTML = `<header class="page-hero"><span class="page-eyebrow">CivJobs</span><h1>Post a listing</h1><p class="sub">Choose a long-term job, a commission, or a service other players can hire.</p></header>
       <div class="tabs"><button type="button" data-post="job" class="on">Long-term job</button><button type="button" data-post="commission">Commission</button><button type="button" data-post="service">Service</button></div>
       <form class="panel stack" id="post-form"></form>`;
     const form = document.getElementById("post-form");
@@ -359,13 +363,14 @@
 
   async function bootSaved() {
     const data = await civjobs("saved");
-    app.innerHTML = `<h1>Saved</h1><h2>Jobs</h2><div class="job-list">${data.jobs.map(jobCard).join("") || `<p class="meta">No saved jobs.</p>`}</div>
+    app.innerHTML = `<header class="page-hero"><span class="page-eyebrow">CivJobs</span><h1>Saved</h1><p class="sub">Jobs and services you saved for later.</p></header>
+      <h2>Jobs</h2><div class="job-list">${data.jobs.map(jobCard).join("") || `<p class="meta">No saved jobs.</p>`}</div>
       <h2>Services</h2><div class="job-list">${data.services.map(serviceCard).join("") || `<p class="meta">No saved services.</p>`}</div>`;
   }
 
   async function bootMine() {
     const data = await civjobs("mine");
-    app.innerHTML = `<h1>My jobs</h1>
+    app.innerHTML = `<header class="page-hero"><span class="page-eyebrow">CivJobs</span><h1>My jobs</h1><p class="sub">Listings you posted, applications you sent, and services you offer.</p></header>
       <h2>Posted</h2><div class="job-list">${data.posted.map(jobCard).join("") || `<p class="meta">You have not posted a listing.</p>`}</div>
       <h2>Applications</h2><div class="job-list">${data.applications.map(a => `<a class="card job-card" href="${esc(jobHref(a.job_id))}"><strong>${esc(a.job?.title || "Job")}</strong><div class="meta">${esc(a.status)}</div><div>${dia(a.price)}</div></a>`).join("") || `<p class="meta">You have not applied to a listing.</p>`}</div>
       <h2>Services</h2><div class="job-list">${data.services.map(serviceCard).join("") || `<p class="meta">You have not posted a service.</p>`}</div>`;
