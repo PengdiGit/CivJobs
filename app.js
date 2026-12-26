@@ -181,12 +181,23 @@ async function civjobs(action, data) {
   if (r.error) throw new Error(r.error.message || "Something went wrong.");
   return r.data;
 }
+const CIVJOBS_TESTER_IDS = [
+  "c1b50103-210b-4ddf-88ad-51c1f0ba2377",
+  "0356cb03-b7c0-4b8d-8a55-ae415124c0f2"
+];
 async function civjobsAllowed() {
   const session = await getSession();
-  if (!session) return { session: null, profile: null, allowed: false };
+  if (!session) return { session: null, profile: null, allowed: false, setupMissing: false };
   const profile = await getProfile(session.user.id);
+  const previewAccount = !!(profile && (profile.is_head || CIVJOBS_TESTER_IDS.includes(profile.id)));
   const r = await sb.rpc("feature_access", { p_feature: "civjobs" });
-  return { session, profile, allowed: !r.error && !!r.data?.allowed };
+  const allowed = (!r.error && !!r.data?.allowed) || previewAccount;
+  let setupMissing = false;
+  if (allowed) {
+    const probe = await sb.rpc("civjobs", { p_action: "board", p_data: {} });
+    setupMissing = !!(probe.error && /could not find the function|schema cache|PGRST202/i.test(probe.error.message || probe.error.code || ""));
+  }
+  return { session, profile, allowed, setupMissing };
 }
 
 const CATEGORIES = ["building","redstone","farming","mining","transport","schematics","combat","other"];
@@ -276,6 +287,14 @@ function showPreviewLock(access) {
   const main = document.querySelector("main");
   if (!main) return;
   const login = pageHref("login", { next: location.pathname + location.search });
+  if (access.setupMissing) {
+    main.innerHTML = `<section class="panel preview-lock">
+      <span class="page-eyebrow">Private preview</span>
+      <h1>CivJobs is not set up yet</h1>
+      <p class="sub">This account can open the preview, but the CivJobs database setup has not been applied yet.</p>
+    </section>`;
+    return;
+  }
   main.innerHTML = `<section class="panel preview-lock">
     <span class="page-eyebrow">Private preview</span>
     <h1>CivJobs is not open yet</h1>
@@ -295,7 +314,7 @@ async function guardCivJobs(opts) {
   await renderNav();
   if (o.publicPage) return civjobsAllowed();
   const access = await civjobsAllowed();
-  if (!access.allowed) {
+  if (!access.allowed || access.setupMissing) {
     showPreviewLock(access);
     return null;
   }
