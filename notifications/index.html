@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Notifications - CivJobs</title>
+<link rel="stylesheet" href="../style.css?v=1">
+</head>
+<body data-page="notifications">
+<nav id="nav"></nav>
+<main>
+  <h1>Notifications</h1>
+  <div class="msg" id="msg" role="status"></div>
+  <div id="app"><p class="meta">Loading…</p></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../app.js?v=1"></script>
+<script>
+(async function () {
+  const access = await guardCivJobs();
+  if (!access) return;
+  const app = document.getElementById("app");
+  const { data, error } = await sb.from("notifications").select("*").eq("user_id", access.session.user.id).order("created_at", { ascending: false }).limit(50);
+  if (error) { setMsg(document.getElementById("msg"), error.message, "err"); return; }
+  app.innerHTML = (data || []).length ? data.map(n => {
+    const p = n.payload || {};
+    let href = "";
+    if (p.job_id) href = pageHref("job", { id: p.job_id });
+    else if (p.conversation_id) href = pageHref("messages", { c: p.conversation_id });
+    return `<article class="card" style="margin-bottom:8px">
+      <strong>${esc(p.title || n.type)}</strong>
+      <p>${esc(p.body || "")}</p>
+      <p class="meta">${esc(when(n.created_at))}</p>
+      ${href ? `<a class="small primary" href="${esc(href)}">Open</a>` : ""}
+    </article>`;
+  }).join("") : `<p class="meta">No notifications yet.</p>`;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,461 @@
+const THEME_KEY = "civmc_theme";
+function getTheme() {
+  try { return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark"; }
+  catch (e) { return "dark"; }
+}
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  return t;
+}
+applyTheme(getTheme());
+
+const SITE_PUBLIC = "https://civjobs.pengworld.net";
+const CIVSHOPS_PUBLIC = "https://civshops.pengworld.net";
+const PFA_PUBLIC = "https://pfa.pengworld.net";
+const FAKE_DOMAIN = "@civmc.local";
+const PAGE_SLUGS = new Set(["home","job","post","service","profile","saved","messages","wallet","login","signup","forgot","notifications","applications"]);
+
+function pageHref(slug, search) {
+  const s = String(slug || "home").replace(/^\/+|\/+$/g, "").toLowerCase();
+  let q = "";
+  if (search != null && search !== "") {
+    const ps = search instanceof URLSearchParams ? search : new URLSearchParams(search);
+    const str = ps.toString();
+    q = str ? "?" + str : "";
+  }
+  return "/" + s + "/" + q;
+}
+function currentPageSlug() {
+  const parts = (location.pathname || "/").split("/").filter(Boolean);
+  let slug = (parts[0] || "home").toLowerCase();
+  if (slug === "index.html") return "home";
+  return PAGE_SLUGS.has(slug) ? slug : "home";
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function setMsg(el, text, kind) {
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+function stillTimedOut(row) {
+  if (!row || !row.timed_out) return false;
+  if (!row.timed_out_until) return true;
+  const t = new Date(row.timed_out_until).getTime();
+  return Number.isFinite(t) && t > Date.now();
+}
+function userName(p) {
+  if (!p) return "?";
+  return p.username || p.mc_username || "?";
+}
+function dia(amount) {
+  const n = Number(amount);
+  const s = Number.isFinite(n) ? String(Math.round(n * 100) / 100) : String(amount ?? "");
+  return `<span class="pay"><img src="/img/diamond.png" alt="">${esc(s)}</span>`;
+}
+function when(t) {
+  if (!t) return "";
+  return new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function pengworldAuthStorage() {
+  const host = location.hostname || "";
+  const shared = host === "pengworld.net" || host.endsWith(".pengworld.net");
+  const CHUNK = 1400;
+  const prefix = "pwauth.";
+  const outName = "pwauth.out";
+  function cookieGet(name) {
+    const raw = "; " + (document.cookie || "");
+    const parts = raw.split("; " + name + "=");
+    if (parts.length < 2) return null;
+    try { return decodeURIComponent(parts.pop().split(";").shift()); } catch (e) { return null; }
+  }
+  function cookieSet(name, value, maxAge) {
+    let s = name + "=" + encodeURIComponent(value) + "; Path=/; SameSite=Lax";
+    if (shared) s += "; Domain=.pengworld.net";
+    if (location.protocol === "https:") s += "; Secure";
+    if (maxAge != null) s += "; Max-Age=" + maxAge;
+    document.cookie = s;
+  }
+  function cookieClear(name) {
+    cookieSet(name, "", 0);
+    if (shared) document.cookie = name + "=; Path=/; Max-Age=0; SameSite=Lax";
+  }
+  function clearChunks(key) {
+    const n = Number(cookieGet(prefix + key + ".n") || "0");
+    for (let i = 0; i < Math.max(n, 12); i++) cookieClear(prefix + key + "." + i);
+    cookieClear(prefix + key + ".n");
+  }
+  function readChunks(key) {
+    const n = Number(cookieGet(prefix + key + ".n") || "0");
+    if (!n) return null;
+    let out = "";
+    for (let i = 0; i < n; i++) {
+      const part = cookieGet(prefix + key + "." + i);
+      if (part == null) return null;
+      out += part;
+    }
+    return out;
+  }
+  function writeChunks(key, value) {
+    clearChunks(key);
+    const n = Math.max(1, Math.ceil(String(value).length / CHUNK));
+    const ttl = 60 * 60 * 24 * 400;
+    for (let i = 0; i < n; i++) cookieSet(prefix + key + "." + i, String(value).slice(i * CHUNK, (i + 1) * CHUNK), ttl);
+    cookieSet(prefix + key + ".n", String(n), ttl);
+  }
+  return {
+    getItem(key) {
+      try {
+        if (shared && cookieGet(outName) === "1") {
+          try { localStorage.removeItem(key); } catch (e) {}
+          return null;
+        }
+        if (shared) {
+          const fromCookie = readChunks(key);
+          if (fromCookie != null) {
+            try { localStorage.setItem(key, fromCookie); } catch (e) {}
+            return fromCookie;
+          }
+        }
+        let local = null;
+        try { local = localStorage.getItem(key); } catch (e) {}
+        if (shared && local) {
+          try { writeChunks(key, local); cookieClear(outName); } catch (e) {}
+        }
+        return local;
+      } catch (e) {
+        try { return localStorage.getItem(key); } catch (err) { return null; }
+      }
+    },
+    setItem(key, value) {
+      try { localStorage.setItem(key, value); } catch (e) {}
+      if (!shared) return;
+      try { writeChunks(key, value); cookieClear(outName); } catch (e) {}
+    },
+    removeItem(key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+      if (!shared) return;
+      try { clearChunks(key); cookieSet(outName, "1", 60 * 60 * 24 * 400); } catch (e) {}
+    }
+  };
+}
+
+let sb;
+try {
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storage: pengworldAuthStorage(), persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+} catch (e) { console.error(e); }
+
+async function getLocalSession() {
+  const { data } = await sb.auth.getSession();
+  return data.session;
+}
+async function getSession() {
+  const { data: userData, error } = await sb.auth.getUser();
+  if (error || !userData?.user) return null;
+  return getLocalSession();
+}
+async function getProfile(uid) {
+  const { data } = await sb.from("profiles").select("*").eq("id", uid).maybeSingle();
+  return data;
+}
+async function callFn(name, body) {
+  const session = await getSession();
+  const opts = { body };
+  if (session?.access_token) opts.headers = { Authorization: "Bearer " + session.access_token };
+  const { data, error } = await sb.functions.invoke(name, opts);
+  if (!error && !(data && data.error)) return { ok: true, data };
+  let m = data && data.error;
+  if (!m && error && error.context && error.context.json) {
+    try { m = (await error.context.json()).error; } catch (e) {}
+  }
+  return { ok: false, message: m || (error && error.message) || "Something went wrong." };
+}
+async function civjobs(action, data) {
+  const r = await sb.rpc("civjobs", { p_action: action, p_data: data || {} });
+  if (r.error) throw new Error(r.error.message || "Something went wrong.");
+  return r.data;
+}
+async function civjobsAllowed() {
+  const session = await getSession();
+  if (!session) return { session: null, profile: null, allowed: false };
+  const profile = await getProfile(session.user.id);
+  const r = await sb.rpc("feature_access", { p_feature: "civjobs" });
+  return { session, profile, allowed: !r.error && !!r.data?.allowed };
+}
+
+const CATEGORIES = ["building","redstone","farming","mining","transport","schematics","combat","other"];
+const CATEGORY_LABEL = {
+  building: "Building", redstone: "Redstone", farming: "Farming", mining: "Mining",
+  transport: "Transport", schematics: "Schematics", combat: "Combat", other: "Other"
+};
+const DURATION_LABEL = {
+  one_day: "One day", few_days: "A few days", one_week: "One week", ongoing: "Ongoing", custom: "Deadline"
+};
+function categoryLabel(c) { return CATEGORY_LABEL[c] || c || ""; }
+function payLabel(method) { return method === "wallet" ? "Wallet payment" : "Physical diamonds"; }
+
+function ensureChrome() {
+  if (!document.getElementById("nav-backdrop")) {
+    const backdrop = document.createElement("div");
+    backdrop.id = "nav-backdrop";
+    backdrop.className = "nav-backdrop";
+    document.body.appendChild(backdrop);
+  }
+  if (!document.getElementById("nav-drawer")) {
+    const drawer = document.createElement("aside");
+    drawer.id = "nav-drawer";
+    drawer.className = "nav-drawer";
+    drawer.hidden = false;
+    document.body.appendChild(drawer);
+  }
+}
+function setNavMenuOpen(open) {
+  document.body.classList.toggle("nav-menu-open", open);
+  document.getElementById("nav-drawer")?.classList.toggle("open", open);
+  document.getElementById("nav-backdrop")?.classList.toggle("open", open);
+  const btn = document.getElementById("nav-menu-btn");
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+async function renderNav() {
+  const nav = document.getElementById("nav");
+  if (!nav) return;
+  ensureChrome();
+  const access = await civjobsAllowed();
+  const slug = currentPageSlug();
+  const link = (href, label, key) => `<a href="${href}"${slug === key ? ' class="nav-active" aria-current="page"' : ""}>${label}</a>`;
+  let drawer = "";
+  if (access.session) {
+    drawer += `<a class="nav-drawer-link" href="${pageHref("profile")}">My job profile</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("applications")}">My jobs</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("saved")}">Saved</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("messages")}">Messages</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("notifications")}">Notifications</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("wallet")}">Wallet</a>`;
+    drawer += `<div class="nav-drawer-sep"></div>`;
+    drawer += `<div class="nav-drawer-section">Other sites</div>`;
+    drawer += `<a class="nav-drawer-link" href="${PFA_PUBLIC}/">PFA</a>`;
+    drawer += `<a class="nav-drawer-link" href="${CIVSHOPS_PUBLIC}/home/">CivShops</a>`;
+    drawer += `<div class="nav-drawer-sep"></div>`;
+    drawer += `<button type="button" class="nav-drawer-link" id="theme-toggle">Switch theme</button>`;
+    drawer += `<button type="button" class="nav-drawer-link nav-drawer-danger" id="logout">Log out</button>`;
+  } else {
+    drawer += `<a class="nav-drawer-link" href="${pageHref("login")}">Log in</a>`;
+    drawer += `<a class="nav-drawer-link" href="${pageHref("signup")}">Sign up</a>`;
+    drawer += `<button type="button" class="nav-drawer-link" id="theme-toggle">Switch theme</button>`;
+  }
+  nav.innerHTML =
+    `<a class="brand" href="${pageHref("home")}">CivJobs</a>` +
+    `<span class="nav-left">` +
+      link(pageHref("home"), "Jobs", "home") +
+      link(pageHref("post"), "Post", "post") +
+      link(pageHref("saved"), "Saved", "saved") +
+    `</span>` +
+    `<span class="nav-right">` +
+      (access.session ? `<a class="small" href="${pageHref("wallet")}">Wallet</a>` : `<a class="small" href="${pageHref("login")}">Log in</a>`) +
+      `<button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-drawer"><span class="nav-burger" aria-hidden="true"><span></span><span></span><span></span></span></button>` +
+    `</span>`;
+  document.getElementById("nav-drawer").innerHTML = drawer;
+  document.getElementById("nav-menu-btn").onclick = () => setNavMenuOpen(!document.body.classList.contains("nav-menu-open"));
+  document.getElementById("nav-backdrop").onclick = () => setNavMenuOpen(false);
+  const themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) themeBtn.onclick = () => { applyTheme(getTheme() === "light" ? "dark" : "light"); setNavMenuOpen(false); };
+  const logout = document.getElementById("logout");
+  if (logout) logout.onclick = async () => {
+    await sb.auth.signOut();
+    location.href = pageHref("login");
+  };
+}
+
+function showPreviewLock(access) {
+  const main = document.querySelector("main");
+  if (!main) return;
+  const login = pageHref("login", { next: location.pathname + location.search });
+  main.innerHTML = `<section class="panel preview-lock">
+    <span class="page-eyebrow">Private preview</span>
+    <h1>CivJobs is not open yet</h1>
+    <p class="sub">${access.session
+      ? "This preview is only for the head admin and the test accounts."
+      : "Log in with the head admin account or a test account to open CivJobs."}</p>
+    <p class="row">
+      ${access.session ? "" : `<a class="primary" href="${login}">Log in</a>`}
+      <a class="btn" href="${CIVSHOPS_PUBLIC}/home/">CivShops</a>
+      <a class="btn" href="${PFA_PUBLIC}/">PFA</a>
+    </p>
+  </section>`;
+}
+
+async function guardCivJobs(opts) {
+  const o = opts || {};
+  await renderNav();
+  if (o.publicPage) return civjobsAllowed();
+  const access = await civjobsAllowed();
+  if (!access.allowed) {
+    showPreviewLock(access);
+    return null;
+  }
+  return access;
+}
+
+function mobileSuggestionLayout() {
+  return window.innerWidth <= 720 || window.matchMedia("(pointer: coarse)").matches;
+}
+function suggestionViewport(input) {
+  const vv = window.visualViewport;
+  const left = vv ? vv.offsetLeft : 0;
+  const top = vv ? vv.offsetTop : 0;
+  const width = vv ? vv.width : window.innerWidth;
+  const height = vv ? vv.height : window.innerHeight;
+  let visibleTop = top + 8;
+  const nav = document.getElementById("nav");
+  if (nav) {
+    const r = nav.getBoundingClientRect();
+    if (r.bottom > visibleTop) visibleTop = r.bottom + 6;
+  }
+  return { left, top, width, height, visibleTop, visibleBottom: top + height - 8 };
+}
+const suggestionPopovers = new WeakSet();
+function showSuggestionLayer(box) {
+  if (typeof box.showPopover !== "function" || !box.isConnected) return;
+  try {
+    if (!suggestionPopovers.has(box)) {
+      box.setAttribute("popover", "manual");
+      suggestionPopovers.add(box);
+      new MutationObserver(() => {
+        if (box.hidden && box.matches(":popover-open")) box.hidePopover();
+      }).observe(box, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    if (box.hasAttribute("popover") && !box.matches(":popover-open")) box.showPopover();
+  } catch (_) { box.removeAttribute("popover"); }
+}
+function positionSuggestionDropdown(input, box) {
+  if (!input || !box || box.hidden) return;
+  showSuggestionLayer(box);
+  const v = suggestionViewport(input);
+  const r = input.getBoundingClientRect();
+  const mobile = mobileSuggestionLayout();
+  const margin = mobile ? 10 : 8;
+  const width = mobile ? Math.max(0, v.width - margin * 2) : Math.min(Math.max(r.width, 200), v.width - margin * 2);
+  const left = mobile ? v.left + margin : Math.max(v.left + margin, Math.min(r.left, v.left + v.width - width - margin));
+  const set = (key, value) => box.style.setProperty(key, value, "important");
+  set("position", "fixed");
+  set("right", "auto");
+  set("bottom", "auto");
+  set("margin", "0");
+  set("z-index", "10000");
+  set("background", "var(--panel)");
+  set("left", left + "px");
+  set("width", width + "px");
+  const below = Math.max(0, v.visibleBottom - r.bottom - 4);
+  const above = Math.max(0, r.top - v.visibleTop - 4);
+  const limit = mobile ? 220 : 280;
+  const desired = Math.min(limit, Math.max(box.scrollHeight + 2, 44));
+  const openAbove = below < desired && above > below;
+  const available = openAbove ? above : below;
+  set("max-height", Math.floor(Math.min(limit, available)) + "px");
+  const h = box.getBoundingClientRect().height;
+  let top = openAbove ? r.top - h - 4 : r.bottom + 4;
+  top = Math.max(v.visibleTop, Math.min(top, v.visibleBottom - h));
+  set("top", top + "px");
+  const actual = box.getBoundingClientRect();
+  if (Math.abs(actual.left - left) > .5) set("left", (left - (actual.left - left)) + "px");
+  if (Math.abs(actual.top - top) > .5) set("top", (top - (actual.top - top)) + "px");
+  const offscreen = r.bottom <= v.visibleTop || r.top >= v.visibleBottom || available < 44;
+  set("visibility", offscreen ? "hidden" : "visible");
+  box.classList.toggle("suggestion-mobile", mobile);
+}
+(function () {
+  const style = document.createElement("style");
+  style.textContent = `.ac-box.suggestion-mobile .ac-item{min-height:44px;padding:10px 12px;font-size:16px}`;
+  document.head.appendChild(style);
+  function activeDropdown() {
+    const input = document.activeElement;
+    if (!input) return null;
+    const wrap = input.closest(".place-combo");
+    if (wrap) {
+      const box = wrap.querySelector(".place-combo-list");
+      if (box && !box.hidden) return { input, box };
+    }
+    const shared = document.getElementById("shared-suggestions");
+    if (shared && !shared.hidden && input.getAttribute("aria-controls") === shared.id) return { input, box: shared };
+    return null;
+  }
+  function update() {
+    const d = activeDropdown();
+    if (d) positionSuggestionDropdown(d.input, d.box);
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", update);
+    window.visualViewport.addEventListener("scroll", update);
+  }
+  window.addEventListener("resize", update);
+  window.addEventListener("scroll", e => {
+    if (!(e.target instanceof Element && e.target.classList.contains("ac-box"))) update();
+  }, true);
+})();
+
+function rankSuggestions(list, query) {
+  const q = String(query || "").trim().toLowerCase();
+  const starts = [], contains = [];
+  for (const item of list || []) {
+    const n = String(item).toLowerCase();
+    if (!q || n.startsWith(q)) starts.push(item);
+    else if (n.includes(q)) contains.push(item);
+  }
+  return starts.concat(contains).slice(0, 8);
+}
+function bindSuggestions(input, getList) {
+  if (!input || input.dataset.suggestBound) return;
+  input.dataset.suggestBound = "1";
+  input.setAttribute("autocomplete", "off");
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-controls", "shared-suggestions");
+  let box = document.getElementById("shared-suggestions");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "shared-suggestions";
+    box.className = "ac-box";
+    box.hidden = true;
+    document.body.appendChild(box);
+  }
+  const close = () => { box.hidden = true; input.setAttribute("aria-expanded", "false"); };
+  const open = () => {
+    const items = rankSuggestions(typeof getList === "function" ? getList() : getList, input.value);
+    if (!items.length) { close(); return; }
+    box.innerHTML = items.map(item => `<button type="button" class="ac-item">${esc(item)}</button>`).join("");
+    box.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    positionSuggestionDropdown(input, box);
+    box.querySelectorAll(".ac-item").forEach(btn => {
+      btn.onmousedown = e => e.preventDefault();
+      btn.onclick = () => {
+        input.value = btn.textContent;
+        close();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+    });
+  };
+  input.addEventListener("focus", open);
+  input.addEventListener("input", open);
+  input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) close(); }, 250));
+}
+function categoryNames() { return CATEGORIES.map(categoryLabel); }
+function bindCategoryField(input) {
+  bindSuggestions(input, categoryNames);
+  input.addEventListener("change", () => {
+    const hit = CATEGORIES.find(c => categoryLabel(c).toLowerCase() === input.value.trim().toLowerCase() || c === input.value.trim().toLowerCase());
+    if (hit) input.dataset.category = hit;
+  });
+}
+function categoryValue(input) {
+  const raw = input.value.trim().toLowerCase();
+  return CATEGORIES.find(c => c === raw || categoryLabel(c).toLowerCase() === raw) || input.dataset.category || "";
+}
+
+renderNav().catch(() => {});

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in - CivJobs</title>
+<link rel="stylesheet" href="../style.css?v=1">
+</head>
+<body data-page="login">
+<nav id="nav"></nav>
+<main>
+  <div class="auth-wrap">
+    <span class="page-eyebrow">Account</span>
+    <h1>Log in</h1>
+    <p class="sub">Use the same account as PFA and CivShops. <a href="../signup/">Sign up</a>.</p>
+    <form class="stack" id="form">
+      <label>Username <input id="u" autocomplete="username" required></label>
+      <label>Password <input id="p" type="password" autocomplete="current-password" required></label>
+      <div class="msg" id="msg"></div>
+      <button class="primary" type="submit">Log in</button>
+    </form>
+    <p class="meta"><a href="../forgot/">Forgot password?</a></p>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../app.js?v=1"></script>
+<script>
+guardCivJobs({ publicPage: true });
+document.getElementById("form").onsubmit = async e => {
+  e.preventDefault();
+  const msg = document.getElementById("msg");
+  setMsg(msg, "Logging in...");
+  const username = document.getElementById("u").value.trim().toLowerCase();
+  const password = document.getElementById("p").value;
+  const { error } = await sb.auth.signInWithPassword({ email: username + FAKE_DOMAIN, password });
+  if (error) { setMsg(msg, "Wrong username or password.", "err"); return; }
+  const next = new URLSearchParams(location.search).get("next");
+  location.href = next && next.startsWith("/") ? next : pageHref("home");
+};
+</script>
+</body>
+</html>
