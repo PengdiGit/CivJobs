@@ -65,18 +65,10 @@
         <div class="row"><a class="primary" href="${pageHref("post")}">Post a listing</a></div>
       </header>
       <div class="stickybar">
-        <div class="tabs" id="tabs">
-          <button type="button" data-tab="jobs">Long-term jobs</button>
-          <button type="button" data-tab="commissions">Commissions</button>
-          <button type="button" data-tab="services">Services</button>
-          <button type="button" data-tab="profiles">Profiles</button>
-        </div>
         ${filtersHtml("board")}
       </div>
       <div class="job-list" id="list"><p class="meta">Loading…</p></div>`;
-    const paintTabs = () => document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
     async function reload() {
-      paintTabs();
       const f = filterValues("board");
       const list = document.getElementById("list");
       try {
@@ -96,13 +88,6 @@
         }
       } catch (e) { setMsg(msg, e.message, "err"); }
     }
-    document.getElementById("tabs").onclick = e => {
-      const btn = e.target.closest("[data-tab]");
-      if (!btn) return;
-      tab = btn.dataset.tab;
-      history.replaceState(null, "", pageHref("home", { tab }));
-      reload();
-    };
     bindFilters("board", reload);
     await reload();
   }

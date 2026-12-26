@@ -211,6 +211,63 @@ const DURATION_LABEL = {
 function categoryLabel(c) { return CATEGORY_LABEL[c] || c || ""; }
 function payLabel(method) { return method === "wallet" ? "Wallet payment" : "Physical diamonds"; }
 
+const UI_ICONS = {
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  messages: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  wallet: '<path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15v-5"/><path d="M18 12h4v4h-4a2 2 0 0 1 0-4z"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 7v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7"/><path d="M10 12h4"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+  logIn: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
+  moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>'
+};
+function uiIcon(name, size) {
+  const body = UI_ICONS[name];
+  if (!body) return "";
+  const px = size || 16;
+  return `<svg class="ui-ico" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+function navDrawerLink(href, label, icon, extraCls) {
+  const cls = ["nav-drawer-link", extraCls].filter(Boolean).join(" ");
+  return `<a class="${cls}" href="${href}"><span class="nav-drawer-link-row">${uiIcon(icon)}<span>${esc(label)}</span></span></a>`;
+}
+function navDrawerBtn(label, icon, extraCls, id) {
+  const cls = ["nav-drawer-link", extraCls].filter(Boolean).join(" ");
+  return `<button type="button" class="${cls}" id="${id}"><span class="nav-drawer-link-row">${uiIcon(icon)}<span>${esc(label)}</span></span></button>`;
+}
+function navBellHtml(unread) {
+  const n = Number(unread) || 0;
+  const badge = n > 0 ? `<span class="nav-note-badge" aria-hidden="true">${n > 9 ? "9+" : n}</span>` : "";
+  const label = n > 0 ? `Notifications (${n} unread)` : "Notifications";
+  return `<a class="nav-bell" href="${pageHref("notifications")}" title="${label}" aria-label="${label}">${uiIcon("bell", 20)}${badge}</a>`;
+}
+function navMessagesHtml(unread) {
+  const n = Number(unread) || 0;
+  const label = n ? `Messages (${n} unread)` : "Messages";
+  return `<a class="nav-bell nav-messages" href="${pageHref("messages")}" title="${label}" aria-label="${label}">${uiIcon("messages", 20)}<span class="nav-note-badge" aria-hidden="true"${n ? "" : " hidden"}>${n > 9 ? "9+" : n}</span></a>`;
+}
+async function countUnreadNotifications(uid) {
+  const { data, error } = await sb.from("notifications").select("id").eq("user_id", uid).is("read_at", null);
+  if (error) return 0;
+  return (data || []).length;
+}
+async function countUnreadMessages() {
+  try {
+    const access = await sb.rpc("feature_access", { p_feature: "messages" });
+    if (access.error || !access.data?.allowed) return null;
+    const r = await sb.rpc("chat", { p_action: "unread", p_data: {} });
+    if (r.error) return 0;
+    return Number(r.data?.unread || 0);
+  } catch (_) { return null; }
+}
+function boardTab() {
+  const tab = new URLSearchParams(location.search).get("tab") || "jobs";
+  return ["jobs", "commissions", "services", "profiles"].includes(tab) ? tab : "jobs";
+}
+
 function ensureChrome() {
   if (!document.getElementById("nav-backdrop")) {
     const backdrop = document.createElement("div");
@@ -256,36 +313,51 @@ async function renderNav() {
   ensureChrome();
   const access = await civjobsAllowed();
   const slug = currentPageSlug();
-  const link = (href, label, key) => `<a href="${href}"${slug === key ? ' class="nav-active" aria-current="page"' : ""}>${label}</a>`;
+  const tab = boardTab();
+  const tabLink = (key, label) => {
+    const on = slug === "home" && tab === key;
+    return `<a href="${pageHref("home", { tab: key })}"${on ? ' class="nav-active" aria-current="page"' : ""}>${label}</a>`;
+  };
   let drawer = "";
+  let rightExtra = "";
   if (access.session) {
-    drawer += `<a class="nav-drawer-link" href="${pageHref("profile")}">My job profile</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("applications")}">My jobs</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("saved")}">Saved</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("messages")}">Messages</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("notifications")}">Notifications</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("wallet")}">Wallet</a>`;
+    drawer += navDrawerLink(pageHref("profile"), "My job profile", "user");
+    drawer += navDrawerLink(pageHref("post"), "Post a listing", "plus");
+    drawer += navDrawerLink(pageHref("applications"), "My jobs", "briefcase");
+    drawer += navDrawerLink(pageHref("saved"), "Saved", "star");
+    drawer += navDrawerLink(pageHref("wallet"), "Wallet", "wallet");
+    const unreadNotes = access.allowed ? await countUnreadNotifications(access.session.user.id) : 0;
+    const unreadMessages = access.allowed ? await countUnreadMessages() : null;
+    if (unreadMessages != null) {
+      drawer += navDrawerLink(pageHref("messages"), unreadMessages ? `Messages (${unreadMessages})` : "Messages", "messages");
+      rightExtra += navMessagesHtml(unreadMessages);
+    }
+    drawer += navDrawerLink(pageHref("notifications"), unreadNotes ? `Notifications (${unreadNotes})` : "Notifications", "bell");
+    rightExtra += navBellHtml(unreadNotes);
     drawer += `<div class="nav-drawer-sep"></div>`;
     drawer += `<div class="nav-drawer-section">Other sites</div>`;
-    drawer += `<a class="nav-drawer-link" href="${PFA_PUBLIC}/">PFA</a>`;
-    drawer += `<a class="nav-drawer-link" href="${CIVSHOPS_PUBLIC}/home/">CivShops</a>`;
+    drawer += navDrawerLink(PFA_PUBLIC + "/", "PFA", "store");
+    drawer += navDrawerLink(CIVSHOPS_PUBLIC + "/home/", "CivShops", "store");
     drawer += `<div class="nav-drawer-sep"></div>`;
-    drawer += `<button type="button" class="nav-drawer-link" id="theme-toggle">Switch theme</button>`;
-    drawer += `<button type="button" class="nav-drawer-link nav-drawer-danger" id="logout">Log out</button>`;
+    drawer += navDrawerBtn("Switch theme", "moon", "", "theme-toggle");
+    drawer += navDrawerBtn("Log out", "logout", "nav-drawer-danger", "logout");
   } else {
-    drawer += `<a class="nav-drawer-link" href="${pageHref("login")}">Log in</a>`;
-    drawer += `<a class="nav-drawer-link" href="${pageHref("signup")}">Sign up</a>`;
-    drawer += `<button type="button" class="nav-drawer-link" id="theme-toggle">Switch theme</button>`;
+    drawer += navDrawerLink(pageHref("login"), "Log in", "logIn");
+    drawer += navDrawerLink(pageHref("signup"), "Sign up", "user", "nav-drawer-primary");
+    drawer += navDrawerBtn("Switch theme", "moon", "", "theme-toggle");
   }
+  nav.classList.toggle("nav-logged", !!access.session);
   nav.innerHTML =
-    `<a class="brand" href="${pageHref("home")}"><span class="brand-mark" aria-hidden="true"></span><span>CivJobs</span></a>` +
+    `<a class="brand" href="${pageHref("home")}"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">CivJobs</span></a>` +
     `<span class="nav-left">` +
-      link(pageHref("home"), "Jobs", "home") +
-      link(pageHref("post"), "Post", "post") +
-      link(pageHref("saved"), "Saved", "saved") +
+      tabLink("jobs", "Jobs") +
+      tabLink("commissions", "Commissions") +
+      tabLink("services", "Services") +
+      tabLink("profiles", "Profiles") +
     `</span>` +
     `<span class="nav-right">` +
-      (access.session ? `<a class="navbtn" href="${pageHref("wallet")}">Wallet</a>` : `<a class="navbtn" href="${pageHref("login")}">Log in</a>`) +
+      rightExtra +
+      (access.session ? "" : `<a class="navbtn" href="${pageHref("login")}">Log in</a>`) +
       `<a class="nav-discord-btn" href="https://discord.com/invite/cNHvQb567c" target="_blank" rel="noopener noreferrer" aria-label="Join Discord"><svg class="nav-discord-icon" viewBox="0 0 127.14 96.36" aria-hidden="true"><path fill="currentColor" d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.62,77.62,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/></svg><span class="nav-discord-label">Discord</span></a>` +
       `<button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-drawer"><span class="nav-burger" aria-hidden="true"><span></span><span></span><span></span></span></button>` +
     `</span>`;
