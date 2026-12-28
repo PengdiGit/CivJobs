@@ -25,9 +25,14 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=5"></script>
+<script src="../app.js?v=6"></script>
 <script>
 guardCivJobs({ publicPage: true });
+getSession().then(session => {
+  if (!session) return;
+  const next = new URLSearchParams(location.search).get("next");
+  location.href = next && next.startsWith("/") ? next : pageHref("home");
+});
 document.getElementById("form").onsubmit = async e => {
   e.preventDefault();
   const msg = document.getElementById("msg");
@@ -36,6 +41,7 @@ document.getElementById("form").onsubmit = async e => {
   const password = document.getElementById("p").value;
   const { error } = await sb.auth.signInWithPassword({ email: username + FAKE_DOMAIN, password });
   if (error) { setMsg(msg, "Wrong username or password.", "err"); return; }
+  await getSession();
   const next = new URLSearchParams(location.search).get("next");
   location.href = next && next.startsWith("/") ? next : pageHref("home");
 };

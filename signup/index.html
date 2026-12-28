@@ -24,7 +24,7 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=5"></script>
+<script src="../app.js?v=6"></script>
 <script>
 guardCivJobs({ publicPage: true });
 document.getElementById("form").onsubmit = async e => {
@@ -37,6 +37,7 @@ document.getElementById("form").onsubmit = async e => {
   if (!r.ok) { setMsg(msg, r.message, "err"); return; }
   const login = await sb.auth.signInWithPassword({ email: username + FAKE_DOMAIN, password });
   if (login.error) { setMsg(msg, "Account created. Log in to continue.", "ok"); return; }
+  await getSession();
   location.href = pageHref("home");
 };
 </script>
