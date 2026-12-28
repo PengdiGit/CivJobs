@@ -5,7 +5,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Log in - CivJobs</title>
-<link rel="stylesheet" href="../style.css?v=5">
+<link rel="stylesheet" href="../style.css?v=6">
 </head>
 <body class="auth-page" data-page="login">
 <nav id="nav"></nav>
@@ -13,22 +13,71 @@
   <div class="auth-wrap">
     <span class="page-eyebrow">Account</span>
     <h1>Log in</h1>
-    <p class="sub">Use the same account as PFA and CivShops. <a href="../signup/">Sign up</a>.</p>
+    <p class="sub">No account yet? <a id="signup-link" href="../signup/">Sign up</a>.</p>
+    <button type="button" class="discord-btn" id="discord-login">Continue with Discord</button>
+    <p class="meta" style="margin:8px 0 0">Uses the Discord already linked to your account. If that Discord is new here, CivJobs creates a login for you.</p>
+    <div class="auth-or">or</div>
     <form class="stack" id="form">
-      <label>Username <input id="u" autocomplete="username" required></label>
-      <label>Password <input id="p" type="password" autocomplete="current-password" required></label>
+      <label for="u">Username</label>
+      <input id="u" type="text" autocomplete="username" required>
+      <label for="p">Password</label>
+      <input id="p" type="password" autocomplete="current-password" required>
       <div class="msg" id="msg"></div>
       <button class="primary" type="submit">Log in</button>
     </form>
-    <p class="meta"><a href="../forgot/">Forgot password?</a></p>
+    <p class="meta" style="margin-top:14px"><a id="forgot-link" href="../forgot/">Forgot password?</a></p>
   </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=5"></script>
+<script src="../app.js?v=6"></script>
 <script>
 guardCivJobs({ publicPage: true });
-document.getElementById("form").onsubmit = async e => {
+(function () {
+  const q = new URLSearchParams(location.search);
+  const safe = safeAuthReturn(q.get("next") || q.get("return") || q.get("redirect"));
+  if (safe) {
+    document.getElementById("signup-link").href = "../signup/?next=" + encodeURIComponent(safe);
+    document.getElementById("forgot-link").href = "../forgot/?next=" + encodeURIComponent(safe);
+  }
+})();
+async function bootLogin() {
+  const msg = document.getElementById("msg");
+  const q = new URLSearchParams(location.search);
+  const oauthErr = q.get("error_description") || q.get("error");
+  const code = q.get("code");
+  const state = q.get("state");
+  if (oauthErr) {
+    setMsg(msg, oauthErr, "err");
+    history.replaceState({}, "", pageHref("login"));
+  } else if (code && state) {
+    setMsg(msg, "Finishing Discord login...");
+    const r = await finishDiscordAuth(code, state);
+    history.replaceState({}, "", pageHref("login"));
+    if (!r.ok) { setMsg(msg, r.message, "err"); return; }
+    goAfterDiscordAuth(r.data);
+    return;
+  }
+  const session = await getSession();
+  if (session) {
+    if (await redirectIfDiscordCredsPending(session)) return;
+    goPostAuth();
+  }
+}
+bootLogin();
+document.getElementById("discord-login").onclick = async function () {
+  const msg = document.getElementById("msg");
+  setMsg(msg, "Opening Discord...");
+  this.disabled = true;
+  const r = await startDiscordAuth();
+  if (!r.ok) {
+    setMsg(msg, r.message, "err");
+    this.disabled = false;
+    return;
+  }
+  location.href = r.data.url;
+};
+document.getElementById("form").addEventListener("submit", async e => {
   e.preventDefault();
   const msg = document.getElementById("msg");
   setMsg(msg, "Logging in...");
@@ -36,9 +85,10 @@ document.getElementById("form").onsubmit = async e => {
   const password = document.getElementById("p").value;
   const { error } = await sb.auth.signInWithPassword({ email: username + FAKE_DOMAIN, password });
   if (error) { setMsg(msg, "Wrong username or password.", "err"); return; }
-  const next = new URLSearchParams(location.search).get("next");
-  location.href = next && next.startsWith("/") ? next : pageHref("home");
-};
+  const session = await getSession();
+  if (await redirectIfDiscordCredsPending(session)) return;
+  goPostAuth();
+});
 </script>
 </body>
 </html>

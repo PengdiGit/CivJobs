@@ -6,17 +6,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Wallet - CivJobs</title>
-<link rel="stylesheet" href="../style.css?v=5">
+<link rel="stylesheet" href="../style.css?v=6">
 </head>
 <body class="wallet-page" data-page="wallet">
 <nav id="nav"></nav>
 <main>
   <div class="msg" id="msg" role="status"></div>
+  <header class="page-hero">
+    <span class="page-eyebrow">Wallet</span>
+    <h1>Wallet</h1>
+    <p class="sub" id="wallet-sub">This is the same diamond wallet as PFA and CivShops. A head admin checks each deposit and withdrawal.</p>
+  </header>
   <div id="app"><p class="meta">Loading…</p></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=5"></script>
+<script src="../app.js?v=6"></script>
 <script>
 (async function () {
   const access = await guardCivJobs();
@@ -33,12 +38,13 @@
   const testMoney = Number(t.test_diamonds ?? data.test_diamonds ?? 0);
   const diamonds = Math.max(0, balance - credit - testMoney);
   const history = data.history || [];
-  app.innerHTML = `<header class="page-hero"><span class="page-eyebrow">Wallet</span><h1>Wallet</h1><p class="sub">This is the same diamond wallet as PFA and CivShops.</p></header>
-    <div class="panel">
-      <p class="meta">Diamonds</p><p class="wallet-balance">${dia(diamonds)}</p>
-      ${testMoney ? `<p class="meta">Test money</p><p class="wallet-balance">${dia(testMoney)}</p>` : ""}
-      ${credit ? `<p class="meta">Credit ${dia(credit)}</p>` : ""}
-      <p><a class="primary" href="${CIVSHOPS_PUBLIC}/wallet/">Deposit, withdraw, or transfer on CivShops</a></p>
+  app.innerHTML = `<div class="panel" id="wallet-main">
+      <div class="wallet-totals">
+        <div><p class="meta" style="margin:0">Diamonds</p><p class="wallet-balance">${dia(diamonds)}</p></div>
+        ${testMoney ? `<div><p class="meta" style="margin:0">Test money</p><p class="wallet-balance">${dia(testMoney)}</p></div>` : ""}
+        ${credit ? `<div><p class="meta" style="margin:0">Credit</p><p class="wallet-balance">${dia(credit)}</p></div>` : ""}
+      </div>
+      <p style="margin-top:14px"><a class="primary" href="${CIVSHOPS_PUBLIC}/wallet/">Deposit, withdraw, or transfer on CivShops</a></p>
     </div>
     <h2>Recent activity</h2>
     <div class="panel">${history.length ? history.map(h => `<div class="wallet-row"><div><b>${esc(h.memo || h.kind || "Wallet")}</b><div class="meta">${esc(when(h.created_at))}</div></div><div>${dia(h.amount)}</div></div>`).join("") : `<p class="meta">No wallet activity yet.</p>`}</div>`;

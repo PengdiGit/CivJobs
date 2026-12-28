@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find work - CivJobs</title>
+<link rel="stylesheet" href="../../style.css?v=6">
+</head>
+<body class="jobs-page" data-page="guides">
+<nav id="nav"></nav>
+<main>
+  <p><a class="back" href="../">Guides</a></p>
+  <header class="page-hero">
+    <span class="page-eyebrow">Help</span>
+    <h1>Find work</h1>
+    <p class="sub">Board, Services, and People use the same search header.</p>
+  </header>
+  <section class="panel">
+    <p>Open <a href="../../home/">Board</a> for jobs and commissions, <a href="../../home/?tab=services">Services</a> for offers from workers, or <a href="../../home/?tab=profiles">People</a> for job profiles.</p>
+    <p>Type in the search box, press Search, or press <kbd>/</kbd>. Filters sit behind the Filters button. Quick chips narrow the board by listing type or payment.</p>
+    <p>Each card shows a category picture, the listing, pay, city, and the person who posted it.</p>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../../config.js"></script>
+<script src="../../app.js?v=6"></script>
+<script>guardCivJobs({ publicPage: true });</script>
+</body>
+</html>

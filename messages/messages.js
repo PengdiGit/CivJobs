@@ -19,8 +19,9 @@
     const list = document.getElementById("chat-list");
     const rows = data.conversations || [];
     list.innerHTML = rows.length ? rows.map(c => `<a class="chat-item${active && active.userId === c.person?.id ? " on" : ""}" href="${esc(pageHref("messages", { c: c.id }))}" data-c="${esc(c.id)}">
-      <b>${esc(userName(c.person))}</b>
-      <div class="meta">${esc(c.last_message?.body || "")}</div>
+      ${c.person ? avatarImg(c.person, 36) : ""}
+      <div><b>${esc(userName(c.person))}</b>
+      <div class="meta">${esc(c.last_message?.body || "")}</div></div>
     </a>`).join("") : `<p class="meta" style="padding:12px">No messages yet.</p>`;
   }
   async function openConversation(params) {
@@ -28,7 +29,7 @@
     active = { conversationId: data.conversation_id, userId: data.person?.id, person: data.person };
     document.getElementById("chat-layout").classList.add("chat-open");
     const box = document.getElementById("chat-messages");
-    document.getElementById("chat-person").textContent = userName(data.person);
+    document.getElementById("chat-person").innerHTML = `${data.person ? avatarImg(data.person, 28) : ""}<span>${esc(userName(data.person))}</span>`;
     const discord = document.getElementById("chat-discord");
     discord.innerHTML = /^\d{15,22}$/.test(String(data.person?.discord_id || ""))
       ? `<a class="small" target="_blank" rel="noopener noreferrer" href="https://discord.com/users/${esc(data.person.discord_id)}">Discord</a>` : "";

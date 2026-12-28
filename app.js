@@ -15,7 +15,10 @@ const SITE_PUBLIC = "https://civjobs.pengworld.net";
 const CIVSHOPS_PUBLIC = "https://civshops.pengworld.net";
 const PFA_PUBLIC = "https://pfa.pengworld.net";
 const FAKE_DOMAIN = "@civmc.local";
-const PAGE_SLUGS = new Set(["home","job","post","service","profile","saved","messages","wallet","login","signup","forgot","notifications","applications"]);
+const PAGE_SLUGS = new Set(["home","job","post","service","profile","saved","messages","wallet","login","signup","forgot","notifications","applications","settings","verify","welcome","guides"]);
+const HEAD_URL = "https://minotar.net/avatar/";
+const DISCORD_CREDS_KEY = "civjobs_discord_creds";
+const DISCORD_NEXT_KEY = "civjobs_discord_next";
 
 function pageHref(slug, search) {
   const s = String(slug || "home").replace(/^\/+|\/+$/g, "").toLowerCase();
@@ -50,6 +53,43 @@ function stillTimedOut(row) {
 function userName(p) {
   if (!p) return "?";
   return p.username || p.mc_username || "?";
+}
+function publicUrl(path) {
+  return sb.storage.from("uploads").getPublicUrl(path).data.publicUrl;
+}
+function avatarUrl(p, size) {
+  if (!p) return "";
+  if (p.avatar_path) return publicUrl(p.avatar_path);
+  const px = size || 64;
+  return HEAD_URL + encodeURIComponent(p.mc_username || p.username || "steve") + "/" + px;
+}
+function avatarImg(p, size) {
+  const px = size || 24;
+  return `<img class="avatar" width="${px}" height="${px}" src="${esc(avatarUrl(p, px))}" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'">`;
+}
+function isLinked(p) {
+  return !!(p && p.discord_id && p.mc_uuid);
+}
+function needsVerification(p) {
+  return !!(p && !isLinked(p) && !p.verified_at && !p.is_admin && !p.is_mod && !p.is_head && !p.is_business && !p.is_nation);
+}
+function loginHref(next) {
+  return pageHref("login", next ? { next } : undefined);
+}
+function safeAuthReturn(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s || s.startsWith("//") || /[\\]/.test(s)) return null;
+  try {
+    const u = new URL(s, location.href);
+    if (u.origin !== location.origin) return null;
+    const parts = u.pathname.split("/").filter(Boolean);
+    const slug = (parts[0] || "home").toLowerCase();
+    if (!PAGE_SLUGS.has(slug) || slug === "login" || slug === "signup" || slug === "welcome") return null;
+    return pageHref(slug, u.search ? u.search.slice(1) : undefined);
+  } catch (e) {
+    return null;
+  }
 }
 function dia(amount) {
   const n = Number(amount);
@@ -222,7 +262,12 @@ const UI_ICONS = {
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
   logIn: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
   moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
-  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>'
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2"/><path d="M12 19v2"/><path d="m5 5 1.5 1.5"/><path d="m17.5 17.5 1.5 1.5"/><path d="M3 12h2"/><path d="M19 12h2"/><path d="m5 19 1.5-1.5"/><path d="m17.5 6.5 1.5-1.5"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
 };
 function uiIcon(name, size) {
   const body = UI_ICONS[name];
@@ -230,13 +275,43 @@ function uiIcon(name, size) {
   const px = size || 16;
   return `<svg class="ui-ico" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
-function navDrawerLink(href, label, icon, extraCls) {
+function navDrawerLinkRow(icon, labelHtml) {
+  return `<span class="nav-drawer-link-row">${uiIcon(icon)}<span class="nav-drawer-link-label">${labelHtml}</span></span>`;
+}
+function navDrawerLink(href, label, icon, extraCls, labelHtml) {
   const cls = ["nav-drawer-link", extraCls].filter(Boolean).join(" ");
-  return `<a class="${cls}" href="${href}"><span class="nav-drawer-link-row">${uiIcon(icon)}<span>${esc(label)}</span></span></a>`;
+  const lab = labelHtml != null ? labelHtml : esc(label);
+  return `<a class="${cls}" href="${href}">${navDrawerLinkRow(icon, lab)}</a>`;
 }
 function navDrawerBtn(label, icon, extraCls, id) {
   const cls = ["nav-drawer-link", extraCls].filter(Boolean).join(" ");
-  return `<button type="button" class="${cls}" id="${id}"><span class="nav-drawer-link-row">${uiIcon(icon)}<span>${esc(label)}</span></span></button>`;
+  const idAttr = id ? ` id="${id}"` : "";
+  return `<button type="button" class="${cls}"${idAttr}>${navDrawerLinkRow(icon, esc(label))}</button>`;
+}
+function navDrawerSep() {
+  return '<div class="nav-drawer-sep" role="separator"></div>';
+}
+function navDrawerSection(title) {
+  return `<div class="nav-drawer-section">${esc(title)}</div>`;
+}
+function navDrawerUserCard(profile, displayNameHtml, signedIn, href) {
+  const avInner = profile
+    ? avatarImg(profile, 32).replace('class="avatar"', 'class="avatar nav-drawer-avatar-img"')
+    : '<span class="nav-drawer-avatar-fallback" aria-hidden="true">?</span>';
+  const status = signedIn ? "Signed in" : "Guest";
+  const inner = `<span class="slot md nav-drawer-avatar" aria-hidden="true">${avInner}</span>
+    <div class="nav-drawer-card-meta">
+      <span class="nav-drawer-card-label">${status}</span>
+      <strong class="nav-drawer-card-name">${displayNameHtml}</strong>
+    </div>`;
+  if (href) return `<a class="nav-drawer-card nav-drawer-card-link" href="${href}" title="View your profile">${inner}</a>`;
+  return `<div class="nav-drawer-card">${inner}</div>`;
+}
+function pfaBannerHtml() {
+  return `<a class="nav-pfa-banner" href="${PFA_PUBLIC}/" title="PFA"><img src="/pfa-banner.png" alt="PFA" width="200" height="400"></a>`;
+}
+function navDiscordHtml() {
+  return `<a class="nav-discord-btn" href="https://discord.com/invite/cNHvQb567c" target="_blank" rel="noopener noreferrer" aria-label="Join Discord"><svg class="nav-discord-icon" viewBox="0 0 127.14 96.36" aria-hidden="true"><path fill="currentColor" d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.62,77.62,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/></svg><span class="nav-discord-label">Discord</span></a>`;
 }
 function navBellHtml(unread) {
   const n = Number(unread) || 0;
@@ -322,33 +397,48 @@ async function renderNav() {
   let drawer = "";
   let rightExtra = "";
   if (access.session) {
-    drawer += `<div class="nav-drawer-section">You</div>`;
-    drawer += navDrawerLink(pageHref("profile"), "My job profile", "user");
-    drawer += navDrawerLink(pageHref("applications"), "My jobs", "briefcase");
-    drawer += navDrawerLink(pageHref("saved"), "Saved", "star");
-    drawer += navDrawerLink(pageHref("wallet"), "Wallet", "wallet");
-    drawer += navDrawerLink(pageHref("messages"), "Messages", "messages");
-    drawer += navDrawerLink(pageHref("notifications"), "Notifications", "bell");
-    drawer += `<div class="nav-drawer-sep"></div>`;
-    drawer += `<div class="nav-drawer-section">Work</div>`;
-    drawer += navDrawerLink(pageHref("post"), "Post a listing", "plus");
+    const profile = access.profile;
+    const name = profile ? esc(userName(profile)) : "Account";
+    drawer += navDrawerUserCard(profile, name, true, pageHref("profile"));
     const unreadNotes = access.allowed ? await countUnreadNotifications(access.session.user.id) : 0;
     const unreadMessages = access.allowed ? await countUnreadMessages() : null;
+    if (unreadMessages != null) {
+      drawer += navDrawerLink(pageHref("messages"), "Messages", "messages", "nav-messages-drawer",
+        `<span>Messages${unreadMessages ? " (" + Number(unreadMessages) + ")" : ""}</span>`);
+    }
+    drawer += navDrawerLink(pageHref("applications"), "My jobs", "briefcase");
+    drawer += navDrawerLink(pageHref("saved"), "Saved", "star");
+    drawer += navDrawerLink(pageHref("settings"), "Settings", "settings");
+    drawer += navDrawerLink(pageHref("wallet"), "Wallet", "wallet");
+    if (needsVerification(profile)) {
+      drawer += navDrawerLink(pageHref("verify"), "Verify account", "link", "nav-drawer-primary");
+    }
+    drawer += navDrawerSep();
+    drawer += navDrawerSection("Work");
+    drawer += navDrawerLink(pageHref("post"), "Post a listing", "plus");
+    rightExtra += `<a class="nav-bell" href="${pageHref("wallet")}" title="Wallet" aria-label="Wallet">${uiIcon("wallet", 20)}</a>`;
+    rightExtra += `<a class="nav-bell" href="${pageHref("saved")}" title="Saved" aria-label="Saved">${uiIcon("star", 20)}</a>`;
     if (unreadMessages != null) rightExtra += navMessagesHtml(unreadMessages);
     rightExtra += navBellHtml(unreadNotes);
-    rightExtra += `<a class="nav-bell" href="${pageHref("saved")}" title="Saved" aria-label="Saved">${uiIcon("star", 20)}</a>`;
-    rightExtra += `<a class="nav-bell" href="${pageHref("wallet")}" title="Wallet" aria-label="Wallet">${uiIcon("wallet", 20)}</a>`;
-    drawer += `<div class="nav-drawer-sep"></div>`;
-    drawer += `<div class="nav-drawer-section">Other sites</div>`;
+    drawer += navDrawerSep();
+    drawer += navDrawerSection("Other sites");
     drawer += navDrawerLink(PFA_PUBLIC + "/", "PFA", "store");
     drawer += navDrawerLink(CIVSHOPS_PUBLIC + "/home/", "CivShops", "store");
-    drawer += `<div class="nav-drawer-sep"></div>`;
-    drawer += navDrawerBtn("Switch theme", "moon", "", "theme-toggle");
+    drawer += navDrawerSep();
+    drawer += navDrawerSection("Help");
+    drawer += navDrawerLink(pageHref("guides"), "Guides", "book");
+    drawer += navDrawerSep();
     drawer += navDrawerBtn("Log out", "logout", "nav-drawer-danger", "logout");
   } else {
     drawer += navDrawerLink(pageHref("login"), "Log in", "logIn");
-    drawer += navDrawerLink(pageHref("signup"), "Sign up", "user", "nav-drawer-primary");
-    drawer += navDrawerBtn("Switch theme", "moon", "", "theme-toggle");
+    drawer += navDrawerLink(pageHref("signup"), "Sign up", "userPlus", "nav-drawer-primary");
+    drawer += navDrawerSep();
+    drawer += navDrawerSection("Other sites");
+    drawer += navDrawerLink(PFA_PUBLIC + "/", "PFA", "store");
+    drawer += navDrawerLink(CIVSHOPS_PUBLIC + "/home/", "CivShops", "store");
+    drawer += navDrawerSep();
+    drawer += navDrawerSection("Help");
+    drawer += navDrawerLink(pageHref("guides"), "Guides", "book");
   }
   nav.classList.toggle("nav-logged", !!access.session);
   nav.innerHTML =
@@ -358,29 +448,125 @@ async function renderNav() {
       tabLink("services", "Services") +
       tabLink("profiles", "People") +
     `</span>` +
+    pfaBannerHtml() +
     `<span class="nav-right">` +
       rightExtra +
-      (access.session ? "" : `<a class="navbtn" href="${pageHref("login")}">Log in</a>`) +
-      `<a class="nav-discord-btn" href="https://discord.com/invite/cNHvQb567c" target="_blank" rel="noopener noreferrer" aria-label="Join Discord"><svg class="nav-discord-icon" viewBox="0 0 127.14 96.36" aria-hidden="true"><path fill="currentColor" d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.62,77.62,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/></svg><span class="nav-discord-label">Discord</span></a>` +
+      navDiscordHtml() +
       `<button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="nav-drawer"><span class="nav-burger" aria-hidden="true"><span></span><span></span><span></span></span></button>` +
     `</span>`;
   document.getElementById("nav-drawer-body").innerHTML = drawer;
   document.getElementById("nav-menu-btn").onclick = () => setNavMenuOpen(!document.body.classList.contains("nav-menu-open"));
   document.getElementById("nav-backdrop").onclick = () => setNavMenuOpen(false);
   document.getElementById("nav-drawer-close").onclick = () => setNavMenuOpen(false);
-  const themeBtn = document.getElementById("theme-toggle");
-  if (themeBtn) themeBtn.onclick = () => { applyTheme(getTheme() === "light" ? "dark" : "light"); setNavMenuOpen(false); };
   const logout = document.getElementById("logout");
   if (logout) logout.onclick = async () => {
     await sb.auth.signOut();
     location.href = pageHref("login");
   };
-  const syncNavHeight = () => document.documentElement.style.setProperty("--nav-h", nav.offsetHeight + "px");
   syncNavHeight();
   if (!nav.dataset.heightWired) {
     nav.dataset.heightWired = "1";
     window.addEventListener("resize", syncNavHeight);
   }
+  if (!document.documentElement.dataset.navEscWired) {
+    document.documentElement.dataset.navEscWired = "1";
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && document.body.classList.contains("nav-menu-open")) {
+        e.preventDefault();
+        setNavMenuOpen(false);
+        const menuBtn = document.getElementById("nav-menu-btn");
+        if (menuBtn) menuBtn.focus();
+      }
+    });
+  }
+}
+function syncNavHeight() {
+  const nav = document.getElementById("nav");
+  if (nav) document.documentElement.style.setProperty("--nav-h", nav.offsetHeight + "px");
+}
+function oauthVerifyRedirectUri() {
+  return location.origin + pageHref("verify");
+}
+async function startOAuthLink(provider) {
+  return callFn("link-oauth", { action: "start", provider, redirect_uri: oauthVerifyRedirectUri() });
+}
+async function finishOAuthLink(code, state) {
+  return callFn("link-oauth", { action: "finish", code, state, redirect_uri: oauthVerifyRedirectUri() });
+}
+function rememberDiscordNext() {
+  const q = new URLSearchParams(location.search);
+  const safe = safeAuthReturn(q.get("next") || q.get("return") || q.get("redirect"));
+  try {
+    if (safe) sessionStorage.setItem(DISCORD_NEXT_KEY, safe);
+    else sessionStorage.removeItem(DISCORD_NEXT_KEY);
+  } catch (e) {}
+}
+function takeDiscordNext() {
+  try {
+    const n = sessionStorage.getItem(DISCORD_NEXT_KEY);
+    sessionStorage.removeItem(DISCORD_NEXT_KEY);
+    return safeAuthReturn(n);
+  } catch (e) {
+    return null;
+  }
+}
+function saveDiscordCreds(username, password) {
+  try {
+    sessionStorage.setItem(DISCORD_CREDS_KEY, JSON.stringify({ username: username || "", password: password || "" }));
+  } catch (e) {}
+}
+function loadDiscordCreds() {
+  try {
+    const raw = sessionStorage.getItem(DISCORD_CREDS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return { username: String(parsed.username || ""), password: String(parsed.password || "") };
+  } catch (e) {
+    return null;
+  }
+}
+function clearDiscordCreds() {
+  try { sessionStorage.removeItem(DISCORD_CREDS_KEY); } catch (e) {}
+}
+async function startDiscordAuth() {
+  rememberDiscordNext();
+  return callFn("link-oauth", { action: "login_start", redirect_uri: oauthVerifyRedirectUri() });
+}
+async function finishDiscordAuth(code, state) {
+  const r = await callFn("link-oauth", {
+    action: "login_finish",
+    code,
+    state,
+    redirect_uri: oauthVerifyRedirectUri()
+  });
+  if (!r.ok) return r;
+  const { error } = await sb.auth.verifyOtp({ token_hash: r.data.token_hash, type: "email" });
+  if (error) return { ok: false, message: error.message || "Discord login failed." };
+  if (r.data.created && r.data.username && r.data.password) saveDiscordCreds(r.data.username, r.data.password);
+  return r;
+}
+function goAfterDiscordAuth(data) {
+  if (data && (data.created || data.credentials_pending)) {
+    location.href = pageHref("welcome");
+    return;
+  }
+  const next = takeDiscordNext();
+  location.href = next || pageHref("home");
+}
+async function redirectIfDiscordCredsPending(session) {
+  if (!session) return false;
+  const profile = await getProfile(session.user.id);
+  if (profile && profile.discord_credentials_pending) {
+    location.href = pageHref("welcome");
+    return true;
+  }
+  return false;
+}
+function goPostAuth() {
+  const q = new URLSearchParams(location.search);
+  const next = safeAuthReturn(q.get("next") || q.get("return") || q.get("redirect"));
+  location.href = next || pageHref("home");
 }
 
 function showPreviewLock(access) {
@@ -576,5 +762,58 @@ function categoryValue(input) {
   const raw = input.value.trim().toLowerCase();
   return CATEGORIES.find(c => c === raw || categoryLabel(c).toLowerCase() === raw) || input.dataset.category || "";
 }
+
+function pfaBannerCropTarget() {
+  const y = window.scrollY || document.documentElement.scrollTop || 0;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const range = maxScroll > 0 ? Math.min(420, maxScroll) : 420;
+  const t = Math.max(0, Math.min(1, y / range));
+  return t * t * (3 - 2 * t);
+}
+let pfaCropShown = 0;
+let pfaCropFrame = 0;
+let pfaCropPrev = 0;
+const pfaCropReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+function writePfaBannerCrop(p) {
+  document.documentElement.style.setProperty("--pfa-crop", p.toFixed(4));
+}
+function snapPfaBannerCrop() {
+  pfaCropShown = pfaBannerCropTarget();
+  writePfaBannerCrop(pfaCropShown);
+  document.documentElement.classList.remove("pfa-cropping");
+  syncNavHeight();
+}
+function tickPfaBannerCrop(now) {
+  pfaCropFrame = 0;
+  const target = pfaBannerCropTarget();
+  if (pfaCropReduce.matches) {
+    pfaCropShown = target;
+    writePfaBannerCrop(pfaCropShown);
+    document.documentElement.classList.remove("pfa-cropping");
+    pfaCropPrev = 0;
+    syncNavHeight();
+    return;
+  }
+  const dt = pfaCropPrev ? Math.min(34, now - pfaCropPrev) : 16;
+  pfaCropPrev = now;
+  pfaCropShown += (target - pfaCropShown) * (1 - Math.exp(-dt / 80));
+  if (Math.abs(target - pfaCropShown) < 0.0015) pfaCropShown = target;
+  writePfaBannerCrop(pfaCropShown);
+  const moving = pfaCropShown !== target;
+  document.documentElement.classList.toggle("pfa-cropping", moving);
+  syncNavHeight();
+  if (moving) pfaCropFrame = requestAnimationFrame(tickPfaBannerCrop);
+  else pfaCropPrev = 0;
+}
+function queuePfaBannerCrop() {
+  if (pfaCropFrame) return;
+  pfaCropFrame = requestAnimationFrame(tickPfaBannerCrop);
+}
+window.addEventListener("scroll", queuePfaBannerCrop, { passive: true });
+window.addEventListener("resize", () => {
+  syncNavHeight();
+  snapPfaBannerCrop();
+});
+snapPfaBannerCrop();
 
 renderNav().catch(() => {});
