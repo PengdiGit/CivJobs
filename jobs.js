@@ -30,11 +30,14 @@
       <div>${dia(service.price_min)} – ${dia(service.price_max)}</div>
     </a>`;
   }
-  function filtersHtml(id) {
+  function filtersHtml(id, board) {
     return `<div class="filters">
       <input id="${id}-q" placeholder="Search">
       <input id="${id}-category" placeholder="Category" data-category>
       <input id="${id}-city" placeholder="City">
+      ${board ? `<select id="${id}-kind" aria-label="Listing type"><option value="">Jobs and commissions</option><option value="job">Long-term jobs</option><option value="commission">Commissions</option></select>
+      <select id="${id}-payment" aria-label="Payment"><option value="">Any payment</option><option value="wallet">Wallet</option><option value="physical">Physical</option></select>
+      <input id="${id}-min" inputmode="decimal" placeholder="Min pay">` : ""}
     </div>`;
   }
   function bindFilters(id, reload) {
@@ -42,30 +45,53 @@
     const city = document.getElementById(id + "-city");
     bindCategoryField(cat);
     bindSuggestions(city, () => (window.CIVMC_PLACES && CIVMC_PLACES.cities) || []);
-    ["q","category","city"].forEach(key => {
-      document.getElementById(id + "-" + key).addEventListener("input", () => reload());
+    ["q","category","city","min"].forEach(key => {
+      const el = document.getElementById(id + "-" + key);
+      if (el) el.addEventListener("input", () => reload());
+    });
+    ["kind","payment"].forEach(key => {
+      const el = document.getElementById(id + "-" + key);
+      if (el) el.addEventListener("change", () => reload());
     });
   }
   function filterValues(id) {
+    const kind = document.getElementById(id + "-kind");
+    const payment = document.getElementById(id + "-payment");
+    const min = document.getElementById(id + "-min");
     return {
       q: document.getElementById(id + "-q").value.trim(),
       category: categoryValue(document.getElementById(id + "-category")),
-      city: document.getElementById(id + "-city").value.trim()
+      city: document.getElementById(id + "-city").value.trim(),
+      kind: kind ? kind.value : "",
+      payment: payment ? payment.value : "",
+      min_pay: min ? min.value.trim() : ""
     };
+  }
+  function homeActions() {
+    const tile = (href, icon, label) => `<a class="home-action" href="${href}">${uiIcon(icon, 22)}<span>${label}</span></a>`;
+    return `<div class="home-actions">
+      ${tile(pageHref("post"), "plus", "Post")}
+      ${tile(pageHref("applications"), "briefcase", "My jobs")}
+      ${tile(pageHref("saved"), "star", "Saved")}
+      ${tile(pageHref("messages"), "messages", "Messages")}
+      ${tile(pageHref("notifications"), "bell", "Notifications")}
+      ${tile(pageHref("wallet"), "wallet", "Wallet")}
+    </div>`;
   }
 
   async function bootHome() {
     const params = new URLSearchParams(location.search);
-    let tab = params.get("tab") || "jobs";
+    let tab = params.get("tab") || "board";
+    if (tab === "jobs" || tab === "commissions") tab = "board";
     app.innerHTML = `
       <header class="page-hero">
         <span class="page-eyebrow">CivJobs</span>
         <h1>Find work and hire help</h1>
-        <p class="sub">Long-term jobs, commissions, and worker services. Pay with the shared wallet or with diamonds in game.</p>
-        <div class="row"><a class="primary" href="${pageHref("post")}">Post a listing</a></div>
+        <p class="sub">Browse jobs, commissions, services, and people. Pay with the shared wallet or with diamonds in game.</p>
       </header>
+      ${homeActions()}
       <div class="stickybar">
-        ${filtersHtml("board")}
+        ${filtersHtml("board", tab === "board")}
       </div>
       <div class="job-list" id="list"><p class="meta">Loading…</p></div>`;
     async function reload() {
@@ -83,7 +109,7 @@
             <div class="meta">${esc(p.city || "Any city")} · ${p.rating_count ? esc(String(p.rating_avg)) + " from " + p.rating_count + " reviews" : "No reviews yet"}</div>
           </a>`).join("") : `<p class="meta">No job profiles yet.</p>`;
         } else {
-          const data = await civjobs("board", { ...f, kind: tab === "commissions" ? "commission" : "job" });
+          const data = await civjobs("board", f);
           list.innerHTML = data.jobs.length ? data.jobs.map(jobCard).join("") : `<p class="meta">No listings match.</p>`;
         }
       } catch (e) { setMsg(msg, e.message, "err"); }
@@ -119,15 +145,28 @@
       }
     }
     const other = employer ? appn.worker : job.poster;
+    const waiting = appn.status === "pending" && appn.proposed_by === meId;
     return `<article class="card" data-app="${appn.id}">
-      <div class="row"><strong>${esc(userName(appn.worker))}</strong><span class="tag">${esc(appn.status)}</span>${dia(appn.price)}</div>
+      <div class="row"><strong><a href="${esc(profileHref(appn.worker))}">${esc(userName(appn.worker))}</a></strong><span class="tag">${esc(appn.status)}</span>${dia(appn.price)}</div>
+      ${waiting ? `<p class="meta">Waiting for the other person to respond.</p>` : ""}
       ${appn.message ? `<p>${esc(appn.message)}</p>` : ""}
+      ${appn.message_in_chat ? `<p class="meta">The application message was sent through Messages.</p>` : ""}
       ${appn.done_at ? `<p class="meta">Worker marked this done ${esc(when(appn.done_at))}.</p>` : ""}
       ${appn.payment_method === "wallet" && appn.status === "accepted" ? `<p class="meta">${esc(String(appn.price))} diamonds are held until the employer confirms the work.</p>` : ""}
       <div class="row">${actions}
         ${other ? `<a class="small" href="${pageHref("messages", { to: other.id, job: job.id })}">Message</a>` : ""}
         ${other?.discord_id ? `<a class="small" href="https://discord.com/users/${esc(other.discord_id)}" target="_blank" rel="noopener noreferrer">Discord</a>` : ""}
       </div>
+      <form class="inline-form" data-counter-form="${appn.id}" data-rev="${appn.revision}" hidden>
+        <label>New price in diamonds <input name="price" inputmode="decimal" value="${esc(String(appn.price))}" required></label>
+        <label>Optional message <textarea name="message" maxlength="500"></textarea></label>
+        <button class="primary" type="submit">Send counteroffer</button>
+      </form>
+      <form class="inline-form" data-review-form="${appn.id}" hidden>
+        <label>Rating <select name="rating"><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select></label>
+        <label>Short review <textarea name="body" maxlength="500"></textarea></label>
+        <button class="primary" type="submit">Post review</button>
+      </form>
     </article>`;
   }
 
@@ -137,18 +176,32 @@
     const data = await civjobs("get_job", { id });
     const job = data.job;
     const meId = access.session.user.id;
+    const comments = data.comments || [];
     app.innerHTML = `
-      <p><a href="${pageHref("home", { tab: job.kind === "commission" ? "commissions" : "jobs" })}">Back to board</a></p>
-      <div class="row"><span class="tag">${job.kind === "commission" ? "Commission" : "Long-term job"}</span><span class="tag">${esc(job.status)}</span><span class="tag">${esc(categoryLabel(job.category))}</span></div>
-      <h1>${esc(job.title)}</h1>
-      <p class="meta">Posted by <a href="${esc(profileHref(job.poster))}">${esc(userName(job.poster))}</a> · ${esc(job.city || "Any city")} · ${esc(durationText(job))}</p>
-      <p>${dia(job.pay)} · ${esc(payLabel(job.payment_method))}${job.pay_note ? " · " + esc(job.pay_note) : ""}</p>
-      <p>${esc(job.description || "No description.")}</p>
-      <div class="row">
-        <button type="button" id="save-job">${job.saved ? "Saved" : "Save"}</button>
-        ${job.poster ? `<a class="small" href="${pageHref("messages", { to: job.poster.id, job: job.id })}">Message employer</a>` : ""}
-        ${job.poster?.discord_id ? `<a class="small" href="https://discord.com/users/${esc(job.poster.discord_id)}" target="_blank" rel="noopener noreferrer">Discord</a>` : ""}
-        ${job.mine && job.status === "open" ? `<button type="button" id="close-job">Close listing</button>` : ""}
+      <p><a class="back" href="${pageHref("home")}">Back to board</a></p>
+      <div class="detail-grid">
+        <section class="panel">
+          <div class="row"><span class="tag">${job.kind === "commission" ? "Commission" : "Long-term job"}</span><span class="tag">${esc(job.status)}</span><span class="tag">${esc(categoryLabel(job.category))}</span>${job.commission_type && job.commission_type !== "general" ? `<span class="tag">${esc(job.commission_type)}</span>` : ""}</div>
+          <h1>${esc(job.title)}</h1>
+          <p class="meta">Posted by <a href="${esc(profileHref(job.poster))}">${esc(userName(job.poster))}</a></p>
+          <p>${esc(job.description || "No description.")}</p>
+          <div class="row">
+            <button type="button" id="save-job">${job.saved ? "Saved" : "Save"}</button>
+            ${job.poster && !job.mine ? `<a class="small" href="${pageHref("messages", { to: job.poster.id, job: job.id })}">Message employer</a>` : ""}
+            ${job.poster?.discord_id ? `<a class="small" href="https://discord.com/users/${esc(job.poster.discord_id)}" target="_blank" rel="noopener noreferrer">Discord</a>` : ""}
+            ${job.mine && job.status === "open" ? `<button type="button" id="close-job">Close listing</button>` : ""}
+          </div>
+        </section>
+        <aside class="panel">
+          <span class="page-eyebrow">Pay</span>
+          <p>${dia(job.pay)}${job.pay_note ? ` <span class="meta">${esc(job.pay_note)}</span>` : ""}</p>
+          <div class="fact-list">
+            <div><span class="meta">Payment</span><b>${esc(payLabel(job.payment_method))}</b></div>
+            <div><span class="meta">Where</span><b>${esc(job.city || "Any city")}</b></div>
+            <div><span class="meta">Length</span><b>${esc(durationText(job))}</b></div>
+            <div><span class="meta">Applications</span><b>${esc(String(job.application_count || 0))}</b></div>
+          </div>
+        </aside>
       </div>
       ${!job.mine && job.status === "open" ? `<form class="panel stack" id="apply-form" style="margin-top:16px">
         <h2>Apply</h2>
@@ -157,7 +210,13 @@
         <button class="primary" type="submit">Send application</button>
       </form>` : ""}
       <h2>Applications</h2>
-      <div class="job-list" id="apps">${(data.applications || []).map(a => applicationHtml(job, a, meId)).join("") || `<p class="meta">No applications to show.</p>`}</div>`;
+      <div class="job-list" id="apps">${(data.applications || []).map(a => applicationHtml(job, a, meId)).join("") || `<p class="meta">No applications to show.</p>`}</div>
+      <h2>Comments</h2>
+      <div class="panel" id="comments">${comments.map(c => `<div class="comment"><b>${esc(userName(c.author))}</b> <span class="meta">${esc(when(c.created_at))}</span><p>${esc(c.body)}</p></div>`).join("") || `<p class="meta">No comments yet.</p>`}</div>
+      <form class="panel stack" id="comment-form" style="margin-top:10px">
+        <label>Add a comment <textarea name="body" maxlength="500" required></textarea></label>
+        <button class="primary" type="submit">Post comment</button>
+      </form>`;
     document.getElementById("save-job").onclick = async () => {
       await civjobs(job.saved ? "unsave" : "save", { target_kind: "job", target_id: job.id });
       bootJob(access);
@@ -180,24 +239,44 @@
       const btn = e.target.closest("[data-act]");
       if (!btn) return;
       const act = btn.dataset.act;
+      if (act === "counter") {
+        const form = document.querySelector(`[data-counter-form="${btn.dataset.id}"]`);
+        if (form) form.hidden = !form.hidden;
+        return;
+      }
+      if (act === "review") {
+        const form = document.querySelector(`[data-review-form="${btn.dataset.id}"]`);
+        if (form) form.hidden = !form.hidden;
+        return;
+      }
       const payload = { application_id: btn.dataset.id, revision: btn.dataset.rev };
       try {
-        if (act === "counter") {
-          const price = prompt("New price in diamonds");
-          if (!price) return;
-          payload.price = price;
-          payload.message = prompt("Optional message") || "";
-        } else if (act === "review") {
-          const rating = prompt("Rating from 1 to 5");
-          if (!rating) return;
-          payload.rating = rating;
-          payload.body = prompt("Short review") || "";
-        } else if (act === "complete") {
+        if (act === "complete") {
           if (!confirm(job.payment_method === "wallet" ? "Confirm the work and release the held diamonds?" : "Confirm the work is done and that you paid in game?")) return;
         } else if (act === "cancel" || act === "request_cancel") {
           if (!confirm("Continue with cancellation?")) return;
         }
         await civjobs(act, payload);
+        bootJob(access);
+      } catch (err) { setMsg(msg, err.message, "err"); }
+    };
+    document.getElementById("apps").onsubmit = async e => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      e.preventDefault();
+      try {
+        if (form.dataset.counterForm) {
+          await civjobs("counter", { application_id: form.dataset.counterForm, revision: form.dataset.rev, price: form.price.value.trim(), message: form.message.value.trim() });
+        } else if (form.dataset.reviewForm) {
+          await civjobs("review", { application_id: form.dataset.reviewForm, rating: form.rating.value, body: form.body.value.trim() });
+        }
+        bootJob(access);
+      } catch (err) { setMsg(msg, err.message, "err"); }
+    };
+    document.getElementById("comment-form").onsubmit = async e => {
+      e.preventDefault();
+      try {
+        await civjobs("comment", { job_id: job.id, body: e.target.body.value.trim() });
         bootJob(access);
       } catch (err) { setMsg(msg, err.message, "err"); }
     };
@@ -303,18 +382,26 @@
     const q = new URLSearchParams(location.search);
     const data = await civjobs("get_profile", { user_id: q.get("id") || "", username: q.get("u") || "" });
     const mine = data.person?.id === access.session.user.id;
-    app.innerHTML = `<span class="page-eyebrow">Job profile</span>
-      <h1>${esc(userName(data.person))}</h1>
-      <p>${esc(data.headline || "No headline yet.")}</p>
-      <p class="meta">${esc(data.city || "Any city")}${data.nation ? " · " + esc(data.nation) : ""} · ${data.completed_count || 0} completed jobs · ${data.rating_count ? esc(String(data.rating_avg)) + " average" : "No reviews yet"}</p>
-      <p>${esc(data.bio || "")}</p>
-      <h2>Experience</h2><p>${esc(data.experience || "No experience listed.")}</p>
-      <p>${(data.specialties || []).map(s => `<span class="tag">${esc(s)}</span>`).join(" ")}</p>
-      <div class="row">
-        ${!mine && data.person ? `<a class="primary" href="${pageHref("messages", { to: data.person.id })}">Message</a>` : ""}
-        ${data.person?.discord_id ? `<a class="small" href="https://discord.com/users/${esc(data.person.discord_id)}" target="_blank" rel="noopener noreferrer">Discord</a>` : ""}
-        <a class="small" href="${CIVSHOPS_PUBLIC}/profile/?user=${encodeURIComponent(data.person?.username || "")}">CivShops profile</a>
-      </div>
+    app.innerHTML = `<header class="page-hero">
+        <span class="page-eyebrow">Job profile</span>
+        <h1>${esc(userName(data.person))}</h1>
+        <p class="sub">${esc(data.headline || "No headline yet.")}</p>
+        <div class="row">
+          ${!mine && data.person ? `<a class="primary" href="${pageHref("messages", { to: data.person.id })}">Message</a>` : ""}
+          ${data.person?.discord_id ? `<a class="btn" href="https://discord.com/users/${esc(data.person.discord_id)}" target="_blank" rel="noopener noreferrer">Discord</a>` : ""}
+          <a class="btn" href="${CIVSHOPS_PUBLIC}/profile/?user=${encodeURIComponent(data.person?.username || "")}">CivShops profile</a>
+        </div>
+      </header>
+      <section class="panel">
+        <div class="fact-list">
+          <div><span class="meta">Where</span><b>${esc(data.city || "Any city")}${data.nation ? " · " + esc(data.nation) : ""}</b></div>
+          <div><span class="meta">Completed jobs</span><b>${esc(String(data.completed_count || 0))}</b></div>
+          <div><span class="meta">Rating</span><b>${data.rating_count ? esc(String(data.rating_avg)) + " from " + data.rating_count : "No reviews yet"}</b></div>
+        </div>
+        <p>${esc(data.bio || "No bio yet.")}</p>
+        <h2>Experience</h2><p>${esc(data.experience || "No experience listed.")}</p>
+        <p>${(data.specialties || []).map(s => `<span class="tag">${esc(s)}</span>`).join(" ")}</p>
+      </section>
       <h2>Services</h2>
       <div class="job-list">${(data.services || []).map(serviceCard).join("") || `<p class="meta">No open services.</p>`}</div>
       <h2>Reviews</h2>

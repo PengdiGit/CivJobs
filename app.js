@@ -264,8 +264,9 @@ async function countUnreadMessages() {
   } catch (_) { return null; }
 }
 function boardTab() {
-  const tab = new URLSearchParams(location.search).get("tab") || "jobs";
-  return ["jobs", "commissions", "services", "profiles"].includes(tab) ? tab : "jobs";
+  const tab = new URLSearchParams(location.search).get("tab") || "board";
+  if (tab === "jobs" || tab === "commissions" || tab === "board") return "board";
+  return ["services", "profiles"].includes(tab) ? tab : "board";
 }
 
 function ensureChrome() {
@@ -321,19 +322,22 @@ async function renderNav() {
   let drawer = "";
   let rightExtra = "";
   if (access.session) {
+    drawer += `<div class="nav-drawer-section">You</div>`;
     drawer += navDrawerLink(pageHref("profile"), "My job profile", "user");
-    drawer += navDrawerLink(pageHref("post"), "Post a listing", "plus");
     drawer += navDrawerLink(pageHref("applications"), "My jobs", "briefcase");
     drawer += navDrawerLink(pageHref("saved"), "Saved", "star");
     drawer += navDrawerLink(pageHref("wallet"), "Wallet", "wallet");
+    drawer += navDrawerLink(pageHref("messages"), "Messages", "messages");
+    drawer += navDrawerLink(pageHref("notifications"), "Notifications", "bell");
+    drawer += `<div class="nav-drawer-sep"></div>`;
+    drawer += `<div class="nav-drawer-section">Work</div>`;
+    drawer += navDrawerLink(pageHref("post"), "Post a listing", "plus");
     const unreadNotes = access.allowed ? await countUnreadNotifications(access.session.user.id) : 0;
     const unreadMessages = access.allowed ? await countUnreadMessages() : null;
-    if (unreadMessages != null) {
-      drawer += navDrawerLink(pageHref("messages"), unreadMessages ? `Messages (${unreadMessages})` : "Messages", "messages");
-      rightExtra += navMessagesHtml(unreadMessages);
-    }
-    drawer += navDrawerLink(pageHref("notifications"), unreadNotes ? `Notifications (${unreadNotes})` : "Notifications", "bell");
+    if (unreadMessages != null) rightExtra += navMessagesHtml(unreadMessages);
     rightExtra += navBellHtml(unreadNotes);
+    rightExtra += `<a class="nav-bell" href="${pageHref("saved")}" title="Saved" aria-label="Saved">${uiIcon("star", 20)}</a>`;
+    rightExtra += `<a class="nav-bell" href="${pageHref("wallet")}" title="Wallet" aria-label="Wallet">${uiIcon("wallet", 20)}</a>`;
     drawer += `<div class="nav-drawer-sep"></div>`;
     drawer += `<div class="nav-drawer-section">Other sites</div>`;
     drawer += navDrawerLink(PFA_PUBLIC + "/", "PFA", "store");
@@ -350,10 +354,9 @@ async function renderNav() {
   nav.innerHTML =
     `<a class="brand" href="${pageHref("home")}"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">CivJobs</span></a>` +
     `<span class="nav-left">` +
-      tabLink("jobs", "Jobs") +
-      tabLink("commissions", "Commissions") +
+      tabLink("board", "Board") +
       tabLink("services", "Services") +
-      tabLink("profiles", "Profiles") +
+      tabLink("profiles", "People") +
     `</span>` +
     `<span class="nav-right">` +
       rightExtra +
@@ -372,6 +375,12 @@ async function renderNav() {
     await sb.auth.signOut();
     location.href = pageHref("login");
   };
+  const syncNavHeight = () => document.documentElement.style.setProperty("--nav-h", nav.offsetHeight + "px");
+  syncNavHeight();
+  if (!nav.dataset.heightWired) {
+    nav.dataset.heightWired = "1";
+    window.addEventListener("resize", syncNavHeight);
+  }
 }
 
 function showPreviewLock(access) {
