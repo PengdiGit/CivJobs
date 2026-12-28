@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guides - CivJobs</title>
+<link rel="stylesheet" href="../style.css?v=6">
+</head>
+<body class="jobs-page guides-page" data-page="guides">
+<nav id="nav"></nav>
+<main>
+  <header class="page-hero">
+    <span class="page-eyebrow">Help</span>
+    <h1>Guides</h1>
+    <p class="sub">How to find work, post a listing, apply, get paid, and use the shared wallet.</p>
+  </header>
+  <div class="guide-groups">
+    <a class="guide-card" href="find-work/"><h2>Find work</h2><p class="meta">Search the board, services, and people.</p></a>
+    <a class="guide-card" href="post/"><h2>Post a listing</h2><p class="meta">Long-term jobs, commissions, and services.</p></a>
+    <a class="guide-card" href="apply/"><h2>Apply and get paid</h2><p class="meta">Applications, counteroffers, wallet holds, and physical diamonds.</p></a>
+    <a class="guide-card" href="account/"><h2>Account and wallet</h2><p class="meta">The same login, profile, and diamonds as PFA and CivShops.</p></a>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../app.js?v=6"></script>
+<script>guardCivJobs({ publicPage: true });</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Settings - CivJobs</title>
+<link rel="stylesheet" href="../style.css?v=6">
+</head>
+<body class="jobs-page settings-page" data-page="settings">
+<nav id="nav"></nav>
+<main>
+  <header class="page-hero">
+    <span class="page-eyebrow">Account</span>
+    <h1>Settings</h1>
+    <p class="sub">Theme and password for the same account used on PFA and CivShops.</p>
+  </header>
+  <div class="msg" id="msg"></div>
+  <div class="panel settings-panel">
+    <h2 style="margin-top:0">Appearance</h2>
+    <div class="row theme-picker">
+      <button type="button" class="small" data-theme-pick="dark" id="theme-dark">Dark</button>
+      <button type="button" class="small" data-theme-pick="light" id="theme-light">Light</button>
+    </div>
+  </div>
+  <div class="panel settings-panel" id="pw-panel" hidden>
+    <h2 style="margin-top:0">Change password</h2>
+    <p class="meta" style="margin-top:0">Use at least 8 characters.</p>
+    <div class="row">
+      <input type="password" id="pw" aria-label="New password" placeholder="New password (8+ characters)" autocomplete="new-password">
+      <button id="savepw" type="button">Change password</button>
+    </div>
+  </div>
+  <div class="panel settings-panel">
+    <h2 style="margin-top:0">Shared account</h2>
+    <p class="meta">Wallet sort codes, shop alerts, and account deletion stay on CivShops settings.</p>
+    <p><a class="btn" href="https://civshops.pengworld.net/settings/">Open CivShops settings</a> <a class="btn" href="../verify/">Connect Discord and Minecraft</a></p>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../app.js?v=6"></script>
+<script>
+(async function () {
+  const access = await guardCivJobs();
+  if (!access) return;
+  const msg = document.getElementById("msg");
+  function paintTheme() {
+    const theme = getTheme();
+    document.getElementById("theme-dark").classList.toggle("on", theme === "dark");
+    document.getElementById("theme-light").classList.toggle("on", theme === "light");
+  }
+  paintTheme();
+  document.querySelectorAll("[data-theme-pick]").forEach(btn => {
+    btn.onclick = () => { applyTheme(btn.dataset.themePick); paintTheme(); };
+  });
+  document.getElementById("pw-panel").hidden = false;
+  document.getElementById("savepw").onclick = async () => {
+    const pw = document.getElementById("pw").value;
+    if (pw.length < 8) { setMsg(msg, "Use at least 8 characters.", "err"); return; }
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) { setMsg(msg, error.message, "err"); return; }
+    document.getElementById("pw").value = "";
+    setMsg(msg, "Password changed.", "ok");
+  };
+})();
+</script>
+</body>
+</html>

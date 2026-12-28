@@ -5,7 +5,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign up - CivJobs</title>
-<link rel="stylesheet" href="../style.css?v=5">
+<link rel="stylesheet" href="../style.css?v=6">
 </head>
 <body class="auth-page" data-page="signup">
 <nav id="nav"></nav>
@@ -13,20 +13,35 @@
   <div class="auth-wrap">
     <span class="page-eyebrow">Account</span>
     <h1>Sign up</h1>
-    <p class="sub">This creates the same account used on PFA and CivShops. <a href="../login/">Log in</a>.</p>
+    <p class="sub">This creates the same account used on PFA and CivShops. <a id="login-link" href="../login/">Log in</a>.</p>
+    <p class="meta" style="margin:0 0 14px">Continue with Discord, or pick a login and password. Then connect Minecraft.</p>
+    <button type="button" class="discord-btn" id="discord-signup">Continue with Discord</button>
+    <p class="meta" style="margin:8px 0 0">Creates a login from your Discord username and a generated password. You can change them on the next screen.</p>
+    <div class="auth-or">or</div>
     <form class="stack" id="form">
-      <label>Username <input id="u" autocomplete="username" required></label>
-      <label>Password <input id="p" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label for="u">Login username</label>
+      <input id="u" type="text" autocomplete="username" required placeholder="3-20 letters, numbers or _">
+      <label for="p">Password</label>
+      <input id="p" type="password" autocomplete="new-password" required minlength="8" placeholder="8+ characters">
       <div class="msg" id="msg"></div>
       <button class="primary" type="submit">Create account</button>
     </form>
+    <p class="meta" style="margin-top:14px">Next: <a href="../verify/">connect Discord + Minecraft</a>.</p>
   </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../config.js"></script>
-<script src="../app.js?v=5"></script>
+<script src="../app.js?v=6"></script>
 <script>
 guardCivJobs({ publicPage: true });
+document.getElementById("discord-signup").onclick = async function () {
+  const msg = document.getElementById("msg");
+  setMsg(msg, "Opening Discord...");
+  this.disabled = true;
+  const r = await startDiscordAuth();
+  if (!r.ok) { setMsg(msg, r.message, "err"); this.disabled = false; return; }
+  location.href = r.data.url;
+};
 document.getElementById("form").onsubmit = async e => {
   e.preventDefault();
   const msg = document.getElementById("msg");
@@ -37,7 +52,7 @@ document.getElementById("form").onsubmit = async e => {
   if (!r.ok) { setMsg(msg, r.message, "err"); return; }
   const login = await sb.auth.signInWithPassword({ email: username + FAKE_DOMAIN, password });
   if (login.error) { setMsg(msg, "Account created. Log in to continue.", "ok"); return; }
-  location.href = pageHref("home");
+  location.href = pageHref("verify");
 };
 </script>
 </body>
